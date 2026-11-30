@@ -8,8 +8,11 @@ import{newIsoView,attachIsoControls}from'../render/iso.ts';
 import{initRoomThree,drawRoom3D,invalidateRoom3D,hideRoom3D}from'./../ui/roomThree.ts';
 import{mountLibraryPicker}from'../ui/libraryPicker.ts';
 import{initPlanImage}from'../ui/planImage.ts';
+import{initLinear}from'../ui/linear.ts';
+import{stripSources,stripWatts,stripLumens,stripLength}from'../engine/linear.ts';
 const $=id=>document.getElementById(id);
 let lib;  // fixture library picker, mounted below once calc() exists
+let linUI,linears=[];  // linear / cove strips, in plan metres (not part of any group)
 const f=(n,d=2)=>{const t=(+n).toFixed(d);return t.includes('.')?t.replace(/\.?0+$/,''):t};
 const GRIDS=[[2,2],[3,2],[3,3],[4,3],[4,4],[5,4],[6,4],[6,6]];
 const ANG=[10,15,24,36,45,60,90];
@@ -116,6 +119,7 @@ const SHAPES={rect:'Rectangle',L:'L-shape',T:'T-shape',U:'U-shape'};
 // shift the polygon so its bounding box starts at 0,0 and make Length / Width match it
 function normPoly(){if(!poly)return;const pk=poly._k,n=normalizePoly(poly);poly=n.P;poly._k=pk;
   if(customPts)customPts=customPts.map(([x,y])=>[x-n.x0,y-n.y0]);
+  linears.forEach(t=>{t.x1-=n.x0;t.x2-=n.x0;t.y1-=n.y0;t.y2-=n.y0});
   $('L').value=f(n.L,3);$('W').value=f(n.W,3);prevL=+$('L').value;prevW=+$('W').value}
 // layout of a formation, clipped to the room shape (perimeter follows the walls)
 const placeLights=(fm,nx,ny,L,W,fixed,dx,dy,P)=>placeLightsE(fm,nx,ny,L,W,fixed,dx,dy,poly?P:null);
@@ -177,7 +181,7 @@ $('iesFile').addEventListener('change',e=>{
   fl.text().then(t=>{try{ies=parsePhotometry(t,fl.name);phot='ies';calc()}catch(err){$('iesInfo').innerHTML=`<span class="err">${esc(err.message)}</span>`}});
   e.target.value='';
 });
-['ax','ay','aw','ah','L','W','H','wp','wz','nx','ny','ang','lm','pw','fr'].forEach(i=>$(i).addEventListener('input',()=>{if((i==='nx'||i==='ny')&&mode==='custom')mode='even';dirty(true)}));
+['ax','ay','aw','ah','L','W','H','wp','wz','nx','ny','ang','lm','pw','fr','rho'].forEach(i=>$(i).addEventListener('input',()=>{if((i==='nx'||i==='ny')&&mode==='custom')mode='even';dirty(true)}));
 ['brand','fixname'].forEach(i=>$(i).addEventListener('input',()=>calc()));  // labels only: update everything straight away
 ['dx','dy'].forEach(i=>$(i).addEventListener('input',()=>{mode='fixed';dirty(true)}));
 
@@ -217,6 +221,7 @@ function calc(){
     if(!fx)$('dx').value=f(sx);if(!fx||form==='hex')$('dy').value=f(sy);
   }
   if(prevL&&(L!==prevL||W!==prevW))groups.forEach((g,k)=>{if(k!==act&&g.customPts)g.customPts=g.customPts.map(([x,y])=>[x*L/prevL,y*W/prevW])});
+  if(prevL&&(L!==prevL||W!==prevW))linears.forEach(t=>{t.x1*=L/prevL;t.x2*=L/prevL;t.y1*=W/prevW;t.y2*=W/prevW});
   prevL=L;prevW=W;lastPts=pts.map(p=>[p[0],p[1]]);
   const N=pts.length;if(sel>=N)sel=-1;
   const lab=k=>cu?'F'+(k+1):labs[k];
@@ -230,27 +235,31 @@ function calc(){
   let LMT=0,PWT=0;GL.forEach((q,k)=>{if(!q||!groups[k].on)return;const n=q.pts.length;LMT+=n*q.lm;PWT+=n*q.pw});
   let nnMax=0,minD=Infinity;
   pts.forEach((p,i)=>{let m=Infinity;pts.forEach((q,j)=>{if(i!==j){const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<m)m=d;if(d<minD)minD=d}});if(m<Infinity&&m>nnMax)nnMax=m});
-  const h2=h*h,Ed=directIlluminance(ALL,h,poly?RP:null),E=Ed,WZ=wzone(L,W);
+  const LIN=stripSources(linears,h,(+$('rho').value||0)/100,poly?RP:null),LINW=linears.reduce((s,t)=>s+stripWatts(t),0),LINLM=linears.reduce((s,t)=>s+stripLumens(t),0);
+  const h2=h*h,Ed=directIlluminance(LIN.length?ALL.concat(LIN):ALL,h,poly?RP:null),E=Ed,WZ=wzone(L,W);
   const{cw,ch,vals,INS,cnt,min:mn,max:mxi,peak:mx,avg,uniformity:uni}=sampleWorkPlane(L,W,poly?RP:null,WZ,Ed);
   const Ec=Iof(1)/h2;
   // statistics scope: all groups that are on, or just the selected group (even if it is switched off)
   const si=statScope!=='all'&&groups[+statScope]&&GL[+statScope]?+statScope:-1,sc=multi&&si>=0,SG=sc?GL[si]:GL[act],SL=sc?SG.pts.map(([x,y],i)=>[x,y,SG.md.Iof,si,i]):ALL,Es=sc?directIlluminance(SL,h,poly?RP:null):Ed;
   const SS=sc?sampleWorkPlane(L,W,poly?RP:null,WZ,Es):{cw,ch,vals,INS,cnt,min:mn,max:mxi,peak:mx,avg,uniformity:uni};
   const{vals:svals,INS:sINS,cnt:scnt,min:smn,max:smxi,peak:smx,avg:savg,uniformity:suni}=SS;
+  const NSs=sc?0:linears.length;  // strips belong to no group, so a single-group scope leaves them out
   const NTs=SL.length,nOns=sc?1:nOn;let LMTs=0,PWTs=0;GL.forEach((q,k)=>{if(!q||(sc?k!==si:!groups[k].on))return;LMTs+=q.pts.length*q.lm;PWTs+=q.pts.length*q.pw});
+  if(!sc){LMTs+=LINLM;PWTs+=LINW}
+  LMT+=LINLM;PWT+=LINW;
   $('statScope').innerHTML=multi?`<span class="text-mute">Statistics for</span><button class="chip" type="button" data-ss="all" aria-pressed="${!sc}">All groups</button>${groups.map((g,k)=>`<button class="chip" type="button" data-ss="${k}" aria-pressed="${k===si}"><span style="color:${g.col}">●</span> ${esc(g.name)}</button>`).join('')}`:'';
 
-  $('kpi').innerHTML=`<b>${f(avg,0)} lx</b> avg · U ${f(uni,2)} · ${NT} lights${multi?` · ${nOn}/${groups.length} groups`:''}`;
+  $('kpi').innerHTML=`<b>${f(avg,0)} lx</b> avg · U ${f(uni,2)} · ${NT} lights${linears.length?` · ${linears.length} strip${linears.length===1?'':'s'}`:''}${multi?` · ${nOn}/${groups.length} groups`:''}`;
   const gLab=k=>fixLabel(k===act?{brand:$('brand').value,fixname:$('fixname').value}:groups[k].vals),nmK=(sc?[si]:groups.map((g,k)=>k).filter(k=>groups[k].on)).filter(k=>gLab(k));
   $('out').innerHTML=`<div class="results">
     <div class="res hero"><b>Ø ${f(2*SG.rB)} m</b><span>spread of each ${multi?`<b style="color:${groups[sc?si:act].col}">${esc(groups[sc?si:act].name)}</b> `:''}downlight on the floor at 50% intensity (field Ø ${f(2*SG.rF)} m at 10%)</span></div>
     ${nmK.length?`<div class="res"><b style="font-size:1rem;line-height:1.4">${nmK.map(k=>(multi&&!sc?`<span style="color:${groups[k].col}">●</span> `:'')+esc(gLab(k))).join('<br>')}</b><span>${nmK.length>1?'fixtures':'fixture'}</span></div>`:''}
     <div class="res"><b>${f(SG.md.Iof(1)/h2,0)} lx</b><span>under one fixture alone</span></div>
-    <div class="res"><b>${f(savg,0)} lx</b><span>average, all ${NTs} fixtures${multi?` in ${nOns} group${nOns===1?'':'s'}`:''}</span></div>
+    <div class="res"><b>${f(savg,0)} lx</b><span>average, all ${NTs} fixtures${multi?` in ${nOns} group${nOns===1?'':'s'}`:''}${NSs?` + ${NSs} strip${NSs===1?'':'s'}`:''}</span></div>
     <div class="res"><b>${f(smn,0)}–${f(smxi,0)} lx</b><span>lowest to highest${WZ>0?`, ${f(WZ)} m wall zone left out`:''}</span></div>
     <div class="res"><b>${f(suni,2)}</b><span>uniformity (min ÷ avg)</span></div>
     ${cu?`<div class="res"><b>${isFinite(minD)?f(minD):'-'} m</b><span>closest two fixtures</span></div>`:(form==='hex'?`<div class="res"><b>${f(sx)} m</b><span>honeycomb spacing to all six neighbours, rows ${f(sy)} m apart</span></div>`:`<div class="res"><b>${f(sx)} × ${f(sy)} m</b><span>spacing${form==='stagger'?', alternate rows offset':''}${poly?', lights outside the room shape left out':`, ${f(offx)} × ${f(offy)} m to walls`}</span></div>`)}
-    <div class="res"><b>${f(LMTs,0)} lm</b><span>${multi?`${NTs} fixtures in ${nOns} group${nOns===1?'':'s'}`:`${N} fixtures × ${f(lm,0)} lm`}</span></div>
+    <div class="res"><b>${f(LMTs,0)} lm</b><span>${multi?`${NTs} fixtures in ${nOns} group${nOns===1?'':'s'}`:`${N} fixtures × ${f(lm,0)} lm`}${NSs?` + strips ${f(LINLM,0)} lm`:''}</span></div>
     ${PWTs>0?`<div class="res"><b>${f(PWTs,0)} W</b><span>total power, ${f(PWTs/RA,1)} W/m² · ${f(LMTs/PWTs,0)} lm/W</span></div>`:''}
   </div>`;
   const gap=cu||form!=='grid'?nnMax>2*rBeam:Math.max(sx,sy)>2*rBeam;
@@ -301,8 +310,8 @@ function calc(){
       hv+=`<g data-pe="${k}" style="cursor:copy"><circle cx="${mx2}" cy="${my2}" r="${hr}" fill="transparent"/><circle cx="${mx2}" cy="${my2}" r="${vr*.8}" fill="var(--panel)" stroke="var(--accent)" stroke-width="1.5" ${sw}/><path d="M${mx2-vr*.45},${my2}H${mx2+vr*.45}M${mx2},${my2-vr*.45}V${my2+vr*.45}" stroke="var(--accent)" stroke-width="1.5" ${sw}/></g>`});
     RP.forEach(([x,y],k)=>{hv+=`<g data-pv="${k}" style="cursor:grab"><circle cx="${x}" cy="${y}" r="${hr}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${k===selV?vr*1.4:vr}" fill="${k===selV?'var(--beam)':'var(--accent2)'}" stroke="var(--paper)" stroke-width="2" ${sw}/></g>`})}
   $('stage').style.borderColor=poly?'var(--rule)':'';$('stage').style.borderStyle=poly?'dashed':'';
-  ov.style.touchAction=layers.move||shapeEdit?'none':'auto';
-  ov.innerHTML=`<defs><clipPath id="roomclip"><path d="${pd(RP)}"/></clipPath></defs>${mask}<g clip-path="url(#roomclip)">${s}</g>${wzs}${hits}${gh}${hv}`;
+  ov.style.touchAction=layers.move||shapeEdit||$('linDraw').getAttribute('aria-pressed')==='true'?'none':'auto';
+  ov.innerHTML=`<defs><clipPath id="roomclip"><path d="${pd(RP)}"/></clipPath></defs>${mask}<g clip-path="url(#roomclip)">${s}</g>${wzs}${linUI?linUI.overlay(layers.move&&!shapeEdit?Math.max(L,W)*.008:0):''}${hits}${gh}${hv}`;
   dimD={L,W,pts,sel:shapeEdit?-1:sel,map:layers.map,P:poly?RP:null};drawDims();
   {const cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue(n).trim();
    isoD={L,W,H,poly:poly?RP:null,ink:v('--ink')||'#c0caf5',mute:v('--mute')||'#787c99',beam:v('--beam')||'#e0af68',
@@ -348,8 +357,10 @@ function calc(){
     `Photometry: ${phot==='ies'&&ies?'IES file '+ies.file:'generic cos^n beam'}`,
     cu?`Spacing: custom positions, closest pair ${isFinite(minD)?f(minD):'-'} m`:`Spacing: ${f(sx)} x ${f(sy)} m centre to centre; wall offset ${f(offx)} x ${f(offy)} m`,
     `Spread on plane: beam (50%) diameter ${f(2*rBeam)} m, field (10%) diameter ${f(2*rField)} m`,
-    `Lux (direct light only): average ${f(avg,0)}, min ${f(mn,0)}, max ${f(mxi,0)}, uniformity ${f(uni,2)}${WZ>0?` (${f(WZ)} m wall zone excluded)`:''}`,
-    ...(PWT>0?[`Power: ${multi?'':f(pw,1)+' W each, '}${f(PWT,0)} W total, ${f(PWT/RA,1)} W/m2, ${f(LMT/PWT,0)} lm/W`]:[]),'','Fixture, x (m), y (m), lux below'].concat(ALL.map(([x,y,,k,i])=>`${gtag(k)}${GL[k].labs[i]}, ${f(x)}, ${f(y)}, ${f(E(x,y),0)}`)).join('\n');
+    ...(linears.length?[`Linear strips (cove = one ceiling bounce at ${f(+$('rho').value||0,0)}%):`].concat(linears.map((t,i)=>`  S${i+1} ${t.cove?'cove':'down'}: ${f(stripLength(t))} m, ${f(t.wpm,1)} W/m, ${f(t.lmw,0)} lm/W, from ${f(t.x1)},${f(t.y1)} to ${f(t.x2)},${f(t.y2)}`)):[]),
+    `Lux (${linears.some(t=>t.cove)?'direct light plus cove bounce':'direct light only'}): average ${f(avg,0)}, min ${f(mn,0)}, max ${f(mxi,0)}, uniformity ${f(uni,2)}${WZ>0?` (${f(WZ)} m wall zone excluded)`:''}`,
+    ...(PWT>0?[`Power: ${multi||linears.length?'':f(pw,1)+' W each, '}${f(PWT,0)} W total, ${f(PWT/RA,1)} W/m2, ${f(LMT/PWT,0)} lm/W`]:[]),'','Fixture, x (m), y (m), lux below'].concat(ALL.map(([x,y,,k,i])=>`${gtag(k)}${GL[k].labs[i]}, ${f(x)}, ${f(y)}, ${f(E(x,y),0)}`)).join('\n');
+  if(linUI)linUI.render();
   saveActive();renderGroups();
   try{localStorage.setItem('dlc:last',JSON.stringify(getState()))}catch(e){}
 }
@@ -460,9 +471,9 @@ function drawWall(){
   $('wallCap').textContent=`${f(d)} m from wall, ${nn} lights ${f(sp)} m apart`;
 }
 ['wd','ws','wn'].forEach(i=>$(i).addEventListener('input',drawWall));
-const IDS=['L','W','H','wp','wz','nx','ny','ang','lm','pw','fr','dx','dy','tg','wd','ws','wn','brand','fixname'];
-const getState=()=>{const o={};IDS.forEach(i=>o[i]=$(i).value);o.mode=mode;o.customPts=customPts;o.layers={...layers};o.phot=phot;o.ies=ies;o.genVals=genVals;o.lxScale=lxScale;o.oneScale=oneScale;o.mapView=mapView;o.poly=poly?poly.map(q=>[q[0],q[1]]):null;if(groups.length){saveActive();o.groups=JSON.parse(JSON.stringify(groups));o.act=act}o.polyK=poly?poly._k:null;o.form=form;return o};
-const setState=o=>{IDS.forEach(i=>{if(o[i]!==undefined)$(i).value=o[i]});if(o.mode)mode=o.mode;if(o.layers)Object.assign(layers,o.layers);customPts=o.customPts||null;genVals=o.genVals||null;ies=o.ies&&o.ies.v?o.ies:null;phot=ies&&o.phot==='ies'?'ies':'gen';if(o.lxScale!==undefined)lxScale=o.lxScale;if(o.oneScale!==undefined)oneScale=o.oneScale;if(o.mapView)mapView=o.mapView;poly=o.poly&&o.poly.length>2?o.poly.map(q=>[q[0],q[1]]):null;if(poly)poly._k=o.polyK||'custom';shapeEdit=false;selV=-1;if(o.groups&&o.groups.length){groups=JSON.parse(JSON.stringify(o.groups));loadGroup(o.act||0)}else{groups=[];act=0;areaOn=false}form=FORMS[o.form]?o.form:'grid';sel=-1;prevL=0;calc()};
+const IDS=['L','W','H','wp','wz','nx','ny','ang','lm','pw','fr','dx','dy','tg','wd','ws','wn','brand','fixname','rho'];
+const getState=()=>{const o={};IDS.forEach(i=>o[i]=$(i).value);o.mode=mode;o.customPts=customPts;o.layers={...layers};o.phot=phot;o.ies=ies;o.genVals=genVals;o.lxScale=lxScale;o.oneScale=oneScale;o.mapView=mapView;o.poly=poly?poly.map(q=>[q[0],q[1]]):null;if(groups.length){saveActive();o.groups=JSON.parse(JSON.stringify(groups));o.act=act}o.polyK=poly?poly._k:null;o.form=form;o.linears=linears.map(t=>({...t}));return o};
+const setState=o=>{IDS.forEach(i=>{if(o[i]!==undefined)$(i).value=o[i]});if(o.mode)mode=o.mode;if(o.layers)Object.assign(layers,o.layers);customPts=o.customPts||null;genVals=o.genVals||null;ies=o.ies&&o.ies.v?o.ies:null;phot=ies&&o.phot==='ies'?'ies':'gen';if(o.lxScale!==undefined)lxScale=o.lxScale;if(o.oneScale!==undefined)oneScale=o.oneScale;if(o.mapView)mapView=o.mapView;poly=o.poly&&o.poly.length>2?o.poly.map(q=>[q[0],q[1]]):null;if(poly)poly._k=o.polyK||'custom';shapeEdit=false;selV=-1;linears=(o.linears||[]).map(t=>({...t}));if(o.groups&&o.groups.length){groups=JSON.parse(JSON.stringify(o.groups));loadGroup(o.act||0)}else{groups=[];act=0;areaOn=false}form=FORMS[o.form]?o.form:'grid';sel=-1;prevL=0;calc()};
 const DEF=getState();
 const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const rooms=()=>{try{return JSON.parse(localStorage.getItem('dlc:rooms')||'{}')}catch(e){return{}}};
@@ -523,6 +534,7 @@ document.addEventListener('change',e=>{
   const v=+e.target.value;if(id==='selx')p[0]=v;else p[1]=v;calc();
 });
 const ovEl=$('ov');
+linUI=initLinear({svg:ovEl,get:()=>linears,changed:()=>calc(),toPlan:e=>toPlan(e),begin:()=>{layers.iso=false;shapeEdit=false;selV=-1}});
 initPlanImage({setRoom:P=>{poly=P.map(([x,y])=>[x,y]);poly._k='custom';selV=-1;normPoly();calc()},fitRoom:(L,W)=>{if(poly)return false;$('L').value=L;$('W').value=W;calc();return true}});
 let drag=-1,moved=false,raf=0;
 let dragV=-1,gDrag=null,gScale=null;

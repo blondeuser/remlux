@@ -8,3 +8,4 @@ export * from './illuminance';
 export * from './suggest';
 export * from './calibrate';
 export * from './spot';
+export * from './linear';

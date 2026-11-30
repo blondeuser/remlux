@@ -4,7 +4,7 @@ Living status of the project. **Update this file at the end of every work sessio
 
 Related: [[REMLUX/CLAUDE]] · [[REMLUX/MEMORY]] · [[_global/INDEX]]
 
-_Last updated: 2026-11-12_
+_Last updated: 2026-11-30_
 
 ## Status
 
@@ -12,7 +12,7 @@ _Last updated: 2026-11-12_
 |---|---|
 | **Current phase** | Step 4: split `src/legacy/app.js` into typed `state/`, `render/`, `ui/` modules |
 | **App** | Working. Direct light only. Same results as the original single-file app. |
-| **Tests** | 96 passing (`npm test`) |
+| **Tests** | 101 passing (`npm test`) |
 | **Build** | `npm run build` (static site) and `npm run build:single` (one HTML file) both work |
 | **Hosting** | Not set up yet |
 
@@ -51,6 +51,7 @@ _Last updated: 2026-11-12_
 
 ### 6. Features
 - [x] LDT (EULUMDAT) files
+- [x] Linear / cove strips rated in W/m (2026-11-30). Strips can be dragged. Later: draw strips in section and 3D views, Suggest taking strips into account
 - [x] Fixture library (`library/<brand>/`) with picker on the Fixture page; **waiting for real brand files** (Erco, iGuzzini, Lucelight…)
 - [x] **Spot on wall** page (standalone spotlight projection on a wall), 2026-11-12
 - [ ] Full C-plane IES (asymmetric fixtures) instead of the rotational average
@@ -88,6 +89,9 @@ _Last updated: 2026-11-12_
 | 2026-11-11 | Keep the two fixes found during the Tailwind check rather than reproduce the old look | Both were bugs (see log) |
 
 ## Log
+
+### 2026-11-30
+- **Linear / cove lights**: new *Linear / cove lights* card on Visualize; draw strips on the plan, W/m + lm/W, Cove (one ceiling bounce) or Down. `src/engine/linear.ts` (flux tests), `src/ui/linear.ts`, saved with the room; old saves load; Reset to defaults clears them. 101 tests, typecheck clean; checked in headless Edge at 1280 and 400 px. Then: strips drawn thinner and made draggable (whole line or either end).
 
 ### 2026-11-12
 - **Obsidian / Claude global setup** (outside the repo, in `M:\CODE`): vault root `CLAUDE.md` (global rules), `_global/` (INDEX, user, learnings, project templates), Obsidian ignore filters. REMLUX docs now link to the global notes. No code changed.

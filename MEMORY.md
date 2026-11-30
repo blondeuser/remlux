@@ -14,7 +14,7 @@ What the app does and the domain rules behind it. **Rules for working on the cod
 
 | Decision | Status |
 |---|---|
-| **Direct light only.** No reflections from walls, ceiling or floor, so real rooms measure somewhat brighter. Room surfaces / reflectance and the radiosity calculation were removed on 2026-11-10 at the user's request. | Do not reintroduce unless the user asks |
+| **Direct light only.** No reflections from walls, ceiling or floor, so real rooms measure somewhat brighter. Room surfaces / reflectance and the radiosity calculation were removed on 2026-11-10 at the user's request. | Do not reintroduce unless the user asks. One exception, asked for on 2026-11-30: cove strips (see Linear and cove lights) |
 | **Furniture and other objects are for show only.** They are never part of the calculation: no shadows, no illuminance on their surfaces, no obstruction of the work plane. Only the room outline and the work plane are calculated. (Decided 2026-11-11, "at this point": a later version may add object surfaces.) | Applies to anything drawn from an uploaded plan image; do not add shadow or surface calculations unless the user asks |
 | **Plan image scale.** A loaded floor plan image (shown in its own card, not over the plan) is scaled from one printed dimension (metres per pixel = real length / pixel distance). Printed lengths are corrected to the inside face: centre line minus 1 x wall thickness, outside face minus 2 x. A second dimension is checked, and more than 2 % off is flagged. The image is a tracing aid only and is never saved or calculated. | Phase 1 of the image feature |
 | Results must stay identical to the original single-file app unless a change is intended. | Locked by tests |
@@ -40,6 +40,15 @@ What the app does and the domain rules behind it. **Rules for working on the cod
 - **Power** per fixture is optional; used for total W, W/m² and lm/W.
 - **Downlight radius** (mm) only affects drawing to scale.
 - Light loss factor is currently 1.
+
+## Linear and cove lights
+
+- Strips are drawn on the floor plan (click start, click end; Esc cancels). With *Move lights* on, drag the line to move a strip (kept inside the room box) or an end dot to change its length and angle. They belong to the room, not to a lighting group.
+- Rated in **W/m** plus **lm/W** (new strip: 10 W/m, 100 lm/W, cove; later strips copy the previous one). Lumens = length × W/m × lm/W.
+- Cut into short pieces (≤ 0.25 m), each Lambertian, I(γ) = Φ·cos γ / π, at ceiling height.
+- **Down:** direct light, like a downlight with a 120° beam.
+- **Cove (up):** one bounce off the ceiling, lumens × **ceiling reflectance** (default 80 %). Approximation: the bounce sits on the drawn line (not spread over the lit ceiling band), no cove lip loss, no wall or further bounces. Light thrown past the walls is lost, so a cove drawn on or near a wall reads low (default room, one long cove: 49.5 lx average on the wall line, 63.9 lx at 0.6 m in): draw the line about 0.3–0.5 m in, where the lit ceiling band is.
+- Strips add to lux, total lumens, power, W/m² and the spec summary. A single-group statistics scope leaves them out. **Suggest ignores them.** Not drawn in the section or 3D views (their light does show on the 3D floor heat map).
 
 ## Lighting groups
 

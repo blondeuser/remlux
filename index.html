@@ -142,6 +142,11 @@
         <div><label for="dy">Along width</label><div class="flex items-center gap-2"><input id="dy" type="number" inputmode="decimal" step="0.05" min="0.1" value="1.5"><span class="min-w-[1.6em] text-mute">m</span></div></div>
       </div>
     </section>
+    <section class="panel"><h2>Linear / cove lights</h2>
+      <div class="actions mt-0"><button class="chip" id="linDraw" type="button" aria-pressed="false">+ Draw strip</button></div>
+      <label for="rho">Ceiling reflectance (coves)</label><div class="flex items-center gap-2"><input id="rho" type="number" inputmode="numeric" step="5" min="0" max="100" value="80"><span class="min-w-[1.6em] text-mute">%</span></div>
+      <div id="linList"></div>
+    </section>
     </div>
     <div class="min-w-0 space-y-4 md:order-1">
       <section class="panel">
@@ -215,7 +220,7 @@
         <textarea id="sumTxt" readonly aria-label="Spec summary"></textarea>
         <div class="actions"><button class="chip" id="copyBtn" type="button">Copy summary</button><span class="note m-0" id="copyMsg"></span></div></section>
       <section class="panel"><h2>Method</h2>
-        <p class="note">Model: either a loaded IES file (C-planes averaged into one rotationally symmetric curve) or a generic cos<sup>n</sup> distribution fitted so intensity falls to 50% at half the beam angle. Direct light only: no reflections from walls, ceiling or floor, so real rooms will measure somewhat brighter. Use for early layout, then confirm with the real IES or LDT file in DIALux.</p>
+        <p class="note">Model: either a loaded IES file (C-planes averaged into one rotationally symmetric curve) or a generic cos<sup>n</sup> distribution fitted so intensity falls to 50% at half the beam angle. Direct light only: no reflections from walls, ceiling or floor, so real rooms will measure somewhat brighter. The one exception is a cove strip, estimated as a single bounce off the ceiling at the drawn line. Use for early layout, then confirm with the real IES or LDT file in DIALux.</p>
       </section>
   </div>
   </div>

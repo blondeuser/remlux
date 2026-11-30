@@ -98,6 +98,14 @@ m
 
 Centre to centre. A set distance centres the grid in the room.
 
+## Linear / cove lights
+
++ Draw strip (click the start point, then the end point)
+
+Ceiling reflectance (coves): 80 %
+
+Per strip: length and watts, Cove (up) / Down, W/m, lm/W, remove.
+
 ## Suggest a grid for a target
 
 lx avg
@@ -146,7 +154,7 @@ Statistics for: All groups, or one button per group. A group button shows the re
 
 ## Method
 
-Model: either a loaded IES file (C-planes averaged into one rotationally symmetric curve) or a generic cosn distribution fitted so intensity falls to 50% at half the beam angle. Direct light only: no reflections from walls, ceiling or floor, so real rooms will measure somewhat brighter. Use for early layout, then confirm with the real IES or LDT file in DIALux.
+Model: either a loaded IES file (C-planes averaged into one rotationally symmetric curve) or a generic cosn distribution fitted so intensity falls to 50% at half the beam angle. Direct light only: no reflections from walls, ceiling or floor, so real rooms will measure somewhat brighter. The one exception is a cove strip, estimated as a single bounce off the ceiling at the drawn line. Use for early layout, then confirm with the real IES or LDT file in DIALux.
 ## Spot on wall
 
 A standalone page: one spotlight in front of a wall, not linked to the room or the groups.
