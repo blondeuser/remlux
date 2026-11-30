@@ -14,7 +14,7 @@ _Last updated: 2026-11-30_
 | **App** | Working. Direct light only. Same results as the original single-file app. |
 | **Tests** | 101 passing (`npm test`) |
 | **Build** | `npm run build` (static site) and `npm run build:single` (one HTML file) both work |
-| **Hosting** | Not set up yet |
+| **Hosting** | Vercel project `remlux`, https://remlux-omega.vercel.app (share build; live version is from 2026-11-11, redeploy pending a Vercel login) |
 
 ## Roadmap
 
@@ -46,7 +46,8 @@ _Last updated: 2026-11-30_
 - [ ] Move the visual-regression scripts into the repo (see Backlog) and run them before/after
 
 ### 5. Hosting
-- [ ] Choose host (Cloudflare Pages / Netlify / GitHub Pages) and deploy `dist/`
+- [x] Host on Vercel: share build (no fixture library), see the 2026-11-11 log
+- [ ] Redeploy with linear / cove lights (needs `npx vercel login`)
 - [ ] Optional PWA (offline use on site)
 
 ### 6. Features
@@ -91,6 +92,7 @@ _Last updated: 2026-11-30_
 ## Log
 
 ### 2026-11-30
+- **Merged to `main` and pushed** (`a9fb0b8`, from branch `linear-cove-lights`). Vercel redeploy not done yet: this PC is logged out of Vercel.
 - **Linear / cove lights**: new *Linear / cove lights* card on Visualize; draw strips on the plan, W/m + lm/W, Cove (one ceiling bounce) or Down. `src/engine/linear.ts` (flux tests), `src/ui/linear.ts`, saved with the room; old saves load; Reset to defaults clears them. 101 tests, typecheck clean; checked in headless Edge at 1280 and 400 px. Then: strips drawn thinner and made draggable (whole line or either end).
 
 ### 2026-11-12

@@ -34,7 +34,7 @@ Project docs, one job each:
 - `npm test`: Vitest (engine unit tests + app smoke test).
 - `npm run typecheck`: `tsc --noEmit`.
 - `npm run build`: static site in `dist/`.
-- `npm run build:share`: static site without the fixture library in `dist-share/` (for hosting / sending to testers; deploy with `npx vercel deploy dist-share --prod`).
+- `npm run build:share`: static site without the fixture library in `dist-share/` (for hosting / sending to testers; deploy: copy `dist-share/` into a folder named `remlux` outside the repo and run `npx vercel deploy --prod` there).
 - `npm run build:single`: one self-contained `dist-single/index.html` (portable, like the original single-file app).
 
 ## Stack
