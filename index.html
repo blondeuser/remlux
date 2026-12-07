@@ -179,6 +179,7 @@
         </div><canvas id="iso" class="mx-auto block" hidden aria-label="Isometric 3D view of the room"></canvas><div class="stage" id="stage"><canvas id="cv"></canvas><svg id="ov" preserveAspectRatio="none"></svg></div><svg id="dim" aria-hidden="true"></svg></div>
         <div class="legend mt-2.5 flex items-center gap-2 text-[.82rem] text-mute"><span id="lgMin">0 lx</span><div class="relative h-2.5 flex-1 rounded-full bg-[linear-gradient(90deg,#16161e,#3d59a1,#e0af68,#fff4dc)]"><i class="absolute -top-1 -ml-px h-[18px] w-0.5 bg-ink opacity-55" id="mkMin"></i><i class="absolute -top-1 -ml-[1.5px] h-[18px] w-[3px] bg-ink" id="mkAvg"></i><i class="absolute -top-1 -ml-px h-[18px] w-0.5 bg-ink opacity-55" id="mkMax"></i></div><span id="lgMax"></span></div>
         <div class="mt-2.5 mb-2.5 flex flex-wrap gap-1.5" id="scaleChips" role="group" aria-label="Colour scale"></div>
+        <div class="mt-2 flex items-center gap-2"><input class="min-w-0 flex-1 cursor-pointer accent-accent" id="lxSlider" type="range" min="50" max="5000" step="50" aria-label="Floor plan colour scale, lux"><output class="min-w-[5.5em] text-right text-[.82rem] text-mute" id="lxSliderVal" for="lxSlider"></output></div>
         <div class="actions" id="selbar"></div>
         <p class="mt-3 text-[.9rem]" id="verdict"></p>
       </section>
@@ -191,6 +192,7 @@
         <div class="flex flex-wrap items-baseline justify-between gap-2"><h2>One downlight</h2><small class="text-mute" id="oneCap"></small></div>
         <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-[1fr_1fr] [&_.note]:mt-1.5"><div id="oneHeat"></div><div id="oneProf"></div></div>
         <div class="mt-3" id="oneLegend"></div>
+        <div class="mt-2 flex items-center gap-2"><input class="min-w-0 flex-1 cursor-pointer accent-accent" id="oneSlider" type="range" min="50" max="5000" step="50" aria-label="One downlight colour scale, lux"><output class="min-w-[5.5em] text-right text-[.82rem] text-mute" id="oneSliderVal" for="oneSlider"></output></div>
       </section>
       <section class="panel">
         <div class="flex flex-wrap items-baseline justify-between gap-2"><h2>Wall scallops</h2><small class="text-mute" id="wallCap"></small></div>
@@ -255,6 +257,22 @@
         </div>
         <div class="actions"><button class="chip" id="spSquare" type="button" title="Aim straight at the wall, level with the spot">Aim square on</button><button class="chip" id="spCentre" type="button" title="Put the spot and the aim point in the middle of the wall">Centre</button><button class="chip" id="spResetT" type="button" title="Put the spot position (x, y, z) and the aim point back to their defaults">Reset transform</button></div>
       </section>
+      <section class="panel"><h2>Object on wall</h2>
+        <label class="mt-0">Shape</label>
+        <div class="mt-1.5 flex flex-wrap gap-1.5" id="spShape" role="group" aria-label="Object shape"></div>
+        <div id="spObjFields" hidden>
+          <label>Size (m)</label>
+          <div class="grid grid-cols-2 items-end gap-2">
+            <div><label class="mt-0" id="spOWLabel" for="spOW">Width</label><input class="min-w-0 px-[7px]" id="spOW" type="number" inputmode="decimal" step="0.05" min="0.05" value="1"></div>
+            <div id="spOHWrap"><label class="mt-0" for="spOH">Height</label><input class="min-w-0 px-[7px]" id="spOH" type="number" inputmode="decimal" step="0.05" min="0.05" value="0.7"></div>
+          </div>
+          <label>Centre on the wall (m)</label>
+          <div class="grid grid-cols-2 items-end gap-2">
+            <div><label class="mt-0" for="spOX">Along x</label><input class="min-w-0 px-[7px]" id="spOX" type="number" inputmode="decimal" step="0.05" value="2"></div>
+            <div><label class="mt-0" for="spOZ">Height z</label><input class="min-w-0 px-[7px]" id="spOZ" type="number" inputmode="decimal" step="0.05" value="1.5"></div>
+          </div>
+        </div>
+      </section>
       <section class="panel"><h2>Wall</h2>
         <div class="grid grid-cols-2 items-end gap-2.5">
           <div><label class="mt-0" for="spWW">Width</label><div class="flex items-center gap-1"><input class="min-w-0" id="spWW" type="number" inputmode="decimal" step="0.1" min="0.2" value="4"><span class="min-w-[1.6em] text-mute">m</span></div></div>
@@ -277,6 +295,7 @@
         </div><canvas id="sp3d" class="block cursor-move rounded-field" aria-label="3D view of the wall lit by the spotlight"></canvas></div>
         <div class="mt-2.5 flex items-center gap-2 text-[.82rem] text-mute" id="spLegend"><span>0 lx</span><div class="relative h-2.5 flex-1 rounded-full bg-[linear-gradient(90deg,#16161e,#3d59a1,#e0af68,#fff4dc)]"></div><span id="spLgMax"></span></div>
         <div class="mt-2.5 flex flex-wrap gap-1.5" id="spScale" role="group" aria-label="Colour scale"></div>
+        <div class="mt-2 flex items-center gap-2"><input class="min-w-0 flex-1 cursor-pointer accent-accent" id="spSlider" type="range" min="50" max="5000" step="50" aria-label="Wall colour scale, lux"><output class="min-w-[5.5em] text-right text-[.82rem] text-mute" id="spSliderVal" for="spSlider"></output></div>
         <p class="note">Drag the scene to orbit (Shift or right-drag to pan, wheel to zoom). Drag the amber cross to aim, drag the spot to move it along the wall and up or down, Shift + drag it (or drag the ring on the floor under it) to move it out from the wall. Reset transform puts position and aim back.</p>
       </section>
       <section class="panel">

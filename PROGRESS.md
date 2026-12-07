@@ -4,7 +4,7 @@ Living status of the project. **Update this file at the end of every work sessio
 
 Related: [[REMLUX/CLAUDE]] · [[REMLUX/MEMORY]] · [[_global/INDEX]]
 
-_Last updated: 2026-11-30_
+_Last updated: 2026-12-07_
 
 ## Status
 
@@ -12,9 +12,9 @@ _Last updated: 2026-11-30_
 |---|---|
 | **Current phase** | Step 4: split `src/legacy/app.js` into typed `state/`, `render/`, `ui/` modules |
 | **App** | Working. Direct light only. Same results as the original single-file app. |
-| **Tests** | 101 passing (`npm test`) |
+| **Tests** | 108 passing (`npm test`) |
 | **Build** | `npm run build` (static site) and `npm run build:single` (one HTML file) both work |
-| **Hosting** | Vercel project `remlux`, https://remlux-omega.vercel.app (share build; last deployed 2026-11-30, with linear / cove lights) |
+| **Hosting** | Vercel project `remlux`, https://remlux-omega.vercel.app (share build; last deployed 2026-12-07, with the object on the wall, the 3D beam fix and colour scale sliders) |
 
 ## Roadmap
 
@@ -90,6 +90,11 @@ _Last updated: 2026-11-30_
 | 2026-11-11 | Keep the two fixes found during the Tailwind check rather than reproduce the old look | Both were bugs (see log) |
 
 ## Log
+
+### 2026-12-07
+- **Colour scale sliders** (uncommitted; deployed to Vercel production): 50–5000 lx slider under the preset chips on the floor plan, One downlight and Spot on wall (`src/ui/scaleSlider.ts`). 108 tests, typecheck clean; checked in headless Edge at 1280 / 400 px, night.
+- **3D beam drawing fixed** (uncommitted; deployed 2026-12-07): room view cones ran from the ceiling to the floor with the radius of the work plane, so they looked too narrow when the work plane was above 0; heat map, circles and cones now sit on the work plane (`wp` in `drawIso` / `buildRoomScene`, test in `tests/roomScene.test.ts`). Spot on wall: added a faint 10% field cone and filled both cones to the whole footprint. 107 tests, typecheck clean; before / after screenshots in headless Edge (night, 1280 px).
+- **Spot on wall: object on the wall** (uncommitted; deployed to Vercel production 2026-12-07): *Object on wall* card (None / Rectangle / Square / Circle, size, centre x / z), outline in the 3D view (standard and three.js), height mark in the side view, result card with average, min–max and U₀ on the object. `spotOnObject` (engine), `objectOutline` (render); saved in `remlux:spot`. 106 tests, typecheck clean; checked in headless Edge at 1280 / 400 px, night and day. Not done: several objects, dragging the object, depth / shadows.
 
 ### 2026-11-30
 - **Merged to `main` and pushed** (`a9fb0b8`, from branch `linear-cove-lights`). Redeployed to Vercel production the same day (https://remlux-omega.vercel.app).

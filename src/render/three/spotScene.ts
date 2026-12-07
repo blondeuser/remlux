@@ -1,8 +1,9 @@
 // three.js content for the Spot on wall view: the wall carrying the lux / lighting image, a floor
-// strip with a 0.5 m grid, the spot body, its beam cone and the 50% / 10% outlines on the wall.
+// strip with a 0.5 m grid, the spot body, its 50% and 10% cones and the 50% / 10% outlines on the wall.
 // Unlit materials only (the wall image already holds the calculated light). Axes: see camera.ts.
 import type * as THREE from 'three';
-import { coneOnWall, spotDepth, type V3 } from '../spot3d';
+import type { WallObject } from '../../engine/spot';
+import { coneOnWall, objectOutline, spotDepth, type V3 } from '../spot3d';
 import { toThree } from './camera';
 import type { ThreeLib } from './layer';
 
@@ -15,7 +16,8 @@ export interface SpotSceneOptions {
   gF: number;
   size: number;
   tex: HTMLCanvasElement;
-  colors: { ink: string; mute: string; beam: string; panel: string; rule: string };
+  obj?: WallObject | null;
+  colors: { ink: string; mute: string; beam: string; panel: string; rule: string; accent2: string };
 }
 
 export function buildSpotScene(T: ThreeLib, o: SpotSceneOptions): THREE.Group {
@@ -77,17 +79,21 @@ export function buildSpotScene(T: ThreeLib, o: SpotSceneOptions): THREE.Group {
   lens.position.copy(sp).addScaledVector(axT, 0.002);
   root.add(body, edge, lens);
 
-  // beam cone: apex at the spot, clipped by the wall plane
-  const wallClip = new T.Plane(new T.Vector3(0, 0, 1), D / 2); // keep Z ≥ -D/2 (the side the spot is on)
-  const tHit = ax[1] < -1e-3 ? S[1] / -ax[1] : 2;
-  const Lc = tHit * 2.5;
-  const coneGeo = new T.ConeGeometry(Math.tan(Math.min(o.th, 1.5)) * Lc, Lc, 48, 1, true);
-  coneGeo.translate(0, -Lc / 2, 0); // apex at the origin, opening along -Y
-  const cone = new T.Mesh(coneGeo, new T.MeshBasicMaterial({ color: C.beam, transparent: true, opacity: 0.13, side: T.DoubleSide, depthWrite: false, clippingPlanes: [wallClip] }));
-  cone.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), axT);
-  cone.position.copy(sp);
-  cone.renderOrder = 2;
-  root.add(cone);
+  // 10% (faint) and 50% cones: apex at the spot, clipped by the wall and the floor
+  const clips = [new T.Plane(new T.Vector3(0, 0, 1), D / 2), new T.Plane(new T.Vector3(0, 1, 0), H / 2)];
+  const inc = Math.acos(Math.min(1, Math.max(0, -ax[1]))); // axis to wall normal
+  for (const [half, opacity] of [[o.gF, 0.08], [o.th, 0.13]]) {
+    const a = Math.min(half, 1.5);
+    // long enough that the most grazing edge still reaches the wall
+    const Lc = (S[1] * Math.cos(a) / Math.cos(Math.min(inc + a, 1.45))) * 1.1;
+    const geo = new T.ConeGeometry(Math.tan(a) * Lc, Lc, 48, 1, true);
+    geo.translate(0, -Lc / 2, 0); // apex at the origin, opening along -Y
+    const cone = new T.Mesh(geo, new T.MeshBasicMaterial({ color: C.beam, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, clippingPlanes: clips }));
+    cone.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), axT);
+    cone.position.copy(sp);
+    cone.renderOrder = 2;
+    root.add(cone);
+  }
 
   // 50% / 10% outlines on the wall, clipped to the wall rectangle
   const rectClip = [new T.Plane(new T.Vector3(1, 0, 0), W / 2), new T.Plane(new T.Vector3(-1, 0, 0), W / 2), new T.Plane(new T.Vector3(0, 1, 0), H / 2), new T.Plane(new T.Vector3(0, -1, 0), H / 2)];
@@ -103,5 +109,11 @@ export function buildSpotScene(T: ThreeLib, o: SpotSceneOptions): THREE.Group {
   };
   outline(coneOnWall(S, aim, o.gF, lim), true);
   outline(coneOnWall(S, aim, o.th, lim), false);
+  if (o.obj) {
+    const l = lineOf(objectOutline(o.obj).flatMap(([x, z]) => P(x, 0.005, z)), C.accent2, 1, true);
+    (l.material as THREE.Material).clippingPlanes = rectClip;
+    l.renderOrder = 4;
+    root.add(l);
+  }
   return root;
 }

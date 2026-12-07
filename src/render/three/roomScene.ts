@@ -11,6 +11,7 @@ export interface RoomSceneOptions {
   L: number;
   W: number;
   H: number;
+  wp?: number;
   poly: Pt[] | null;
   heat: HTMLCanvasElement;
   lights: IsoLight[];
@@ -22,12 +23,13 @@ export interface RoomSceneOptions {
 
 export function buildRoomScene(T: ThreeLib, o: RoomSceneOptions): THREE.Group {
   const { L, W, H } = o;
+  const z = Math.min(H, Math.max(0, o.wp || 0)); // work plane
   const room: Pt[] = o.poly && o.poly.length >= 3 ? o.poly : [[0, 0], [L, 0], [L, W], [0, W]];
   const c = [L / 2, W / 2, H / 2] as const;
   const P = (x: number, y: number, z: number) => toThree(x, y, z, c);
   const root = new T.Group();
 
-  // floor: the heat map, one texture pixel per sample cell, bilinear like the 2D view
+  // work plane: the heat map, one texture pixel per sample cell, bilinear like the 2D view
   const tex = new T.CanvasTexture(o.heat);
   tex.colorSpace = T.SRGBColorSpace;
   tex.generateMipmaps = false;
@@ -35,7 +37,7 @@ export function buildRoomScene(T: ThreeLib, o: RoomSceneOptions): THREE.Group {
   tex.magFilter = T.LinearFilter;
   const tris = T.ShapeUtils.triangulateShape(room.map(([x, y]) => new T.Vector2(x, y)), []);
   const pos: number[] = [], uv: number[] = [];
-  for (const [x, y] of room) { pos.push(...P(x, y, 0)); uv.push(x / L, 1 - y / W); }
+  for (const [x, y] of room) { pos.push(...P(x, y, z)); uv.push(x / L, 1 - y / W); }
   const floorGeo = new T.BufferGeometry();
   floorGeo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   floorGeo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
@@ -48,7 +50,7 @@ export function buildRoomScene(T: ThreeLib, o: RoomSceneOptions): THREE.Group {
     const m = new T.LineBasicMaterial({ color, transparent: opacity < 1, opacity });
     return loop ? new T.LineLoop(g, m) : new T.LineSegments(g, m);
   };
-  root.add(line(room.flatMap(([x, y]) => P(x, y, 0.002)), o.ink, 1, true));
+  root.add(line(room.flatMap(([x, y]) => P(x, y, 0)), o.ink, 1, true));
   root.add(line(room.flatMap(([x, y]) => P(x, y, H)), o.mute, 0.8, true));
 
   // walls: translucent panels (no depth write, so the floor and lights behind them stay visible) + edges
@@ -91,22 +93,22 @@ export function buildRoomScene(T: ThreeLib, o: RoomSceneOptions): THREE.Group {
     const mat = (opacity: number, depthWrite = false) => new T.MeshBasicMaterial({ color: col, transparent: opacity < 1, opacity, side: T.DoubleSide, depthWrite });
     if (rB > 0) {
       inst(coneGeo, mat(k * 0.12), (l) => {
-        const [x, y, z] = P(l.x, l.y, H / 2); m4.compose(ps.set(x, y, z), q.identity(), sc.set(rB, H, rB));
+        m4.compose(ps.set(...P(l.x, l.y, (H + z) / 2)), q.identity(), sc.set(rB, H - z, rB));
       }, 1);
       inst(discGeo, mat(k * 0.18), (l) => {
-        const [x, y, z] = P(l.x, l.y, 0.003); m4.compose(ps.set(x, y, z), flat, sc.set(rB, rB, 1));
+        m4.compose(ps.set(...P(l.x, l.y, z + 0.003)), flat, sc.set(rB, rB, 1));
       }, 1);
       const ring: number[] = [];
       for (const l of ls) for (let i = 0; i < 48; i++) {
         const a = (i / 48) * Math.PI * 2, b = ((i + 1) / 48) * Math.PI * 2;
-        ring.push(...P(l.x + rB * Math.cos(a), l.y + rB * Math.sin(a), 0.004), ...P(l.x + rB * Math.cos(b), l.y + rB * Math.sin(b), 0.004));
+        ring.push(...P(l.x + rB * Math.cos(a), l.y + rB * Math.sin(a), z + 0.004), ...P(l.x + rB * Math.cos(b), l.y + rB * Math.sin(b), z + 0.004));
       }
       root.add(line(ring, col, k * 0.85));
     }
     inst(lampGeo, mat(1, true), (l) => {
       const [x, y, z] = P(l.x, l.y, H - 0.01); m4.compose(ps.set(x, y, z), q.identity(), sc.set(1, 1, 1));
     }, 3);
-    for (const l of ls) dropPts.push(...P(l.x, l.y, H), ...P(l.x, l.y, 0));
+    for (const l of ls) dropPts.push(...P(l.x, l.y, H), ...P(l.x, l.y, z));
   }
   root.add(line(dropPts, o.mute, 0.35));
   for (const l of o.lights) if (l.selected) {

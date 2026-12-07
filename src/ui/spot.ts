@@ -1,28 +1,32 @@
 // "Spot on wall" page: one aimed spotlight in front of a wall, standalone (not linked to the room
 // or the lighting groups). 3D view of the lit wall (lux map or rendered look), side view, results.
 // Saved in localStorage under remlux:spot.
-import { buildModel, parsePhotometry, spotLuxAt, spotOnWall, type FixtureModel, type IesPhotometry, type SpotResult, type Vec3 } from '../engine';
+import { buildModel, parsePhotometry, spotLuxAt, spotOnObject, spotOnWall, type FixtureModel, type IesPhotometry, type SpotResult, type Vec3, type WallObject } from '../engine';
 import { kelvinRGB, ramp } from '../render/ramp';
 import { attachIsoControls } from '../render/iso';
 import { drawSpot3D, spotHomeView, type Spot3DCamera } from '../render/spot3d';
 import { buildSpotScene } from '../render/three/spotScene';
 import { createThreeViewport, type ThreeViewport } from './threeViewport';
+import { onScaleSlide, syncScaleSlider } from './scaleSlider';
 
 const KEY = 'remlux:spot';
-const NUM = ['spAng', 'spLm', 'spPw', 'spSz', 'spCct', 'spX', 'spY', 'spZ', 'spAx', 'spAz', 'spWW', 'spWH'] as const;
+const NUM = ['spAng', 'spLm', 'spPw', 'spSz', 'spCct', 'spX', 'spY', 'spZ', 'spAx', 'spAz', 'spWW', 'spWH', 'spOX', 'spOZ', 'spOW', 'spOH'] as const;
 type NumId = typeof NUM[number];
 const ANG = [8, 10, 15, 24, 36, 45, 60];
 const SCALES = ['auto', 100, 200, 500, 1000, 2000] as const;
+const SHAPES = { none: 'None', rect: 'Rectangle', square: 'Square', circle: 'Circle' } as const;
+type Shape = keyof typeof SHAPES;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const f = (v: number, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('en', { maximumFractionDigits: d });
 const fl = (v: number) => v >= 100 ? f(v, 0) : v >= 10 ? f(v, 1) : f(v, 2);
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-interface Saved { vals: Partial<Record<NumId, string>>; view: 'lux' | 'look'; scale: string; phot: 'gen' | 'file'; ies: IesPhotometry | null }
+interface Saved { vals: Partial<Record<NumId, string>>; view: 'lux' | 'look'; scale: string; phot: 'gen' | 'file'; ies: IesPhotometry | null; shape?: Shape }
 
 let view: Saved['view'] = 'look';
 let scale: string = 'auto';
+let shape: Shape = 'none';
 let phot: Saved['phot'] = 'gen';
 let ies: IesPhotometry | null = null;
 let fileErr = '';
@@ -44,7 +48,7 @@ function save() { clearTimeout(saveTimer); saveTimer = window.setTimeout(saveNow
 function saveNow() {
   const vals: Saved['vals'] = {};
   NUM.forEach(id => { vals[id] = ($(id) as HTMLInputElement).value; });
-  try { localStorage.setItem(KEY, JSON.stringify({ vals, view, scale, phot, ies } satisfies Saved)); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ vals, view, scale, phot, ies, shape } satisfies Saved)); } catch { /* private mode */ }
 }
 
 function load() {
@@ -53,7 +57,8 @@ function load() {
     if (!s) return;
     NUM.forEach(id => { const v = s.vals?.[id]; if (v != null && v !== '') ($(id) as HTMLInputElement).value = v; });
     if (s.view === 'lux' || s.view === 'look') view = s.view;
-    if (SCALES.map(String).includes(String(s.scale))) scale = String(s.scale);
+    if (s.shape && Object.keys(SHAPES).includes(s.shape)) shape = s.shape;
+    if (s.scale === 'auto' || +s.scale > 0) scale = String(s.scale);
     if (s.ies && Array.isArray(s.ies.v) && Array.isArray(s.ies.c)) { ies = s.ies; phot = s.phot === 'file' ? 'file' : 'gen'; }
   } catch { /* ignore a damaged save */ }
 }
@@ -68,12 +73,35 @@ function chips() {
   $('spView').innerHTML = `<button class="chip" type="button" data-spv="look" ${pressed(view === 'look')}>Lighting effect</button><button class="chip" type="button" data-spv="lux" ${pressed(view === 'lux')}>Lux map</button>`;
   $('spScale').innerHTML = `<span class="note m-0 self-center">${view === 'look' ? 'Exposure' : 'Colour scale'}</span>`
     + SCALES.map(v => `<button class="chip" type="button" data-sps="${v}" ${pressed(scale === String(v))}>${v === 'auto' ? 'Auto' : v + ' lx'}</button>`).join('');
+  $('spShape').innerHTML = Object.entries(SHAPES).map(([k, label]) => `<button class="chip" type="button" data-spo="${k}" ${pressed(shape === k)}>${label}</button>`).join('');
+  $('spObjFields').hidden = shape === 'none';
+  $('spOHWrap').hidden = shape !== 'rect';
+  $('spOWLabel').textContent = shape === 'square' ? 'Side' : shape === 'circle' ? 'Diameter' : 'Width';
   const locked = phot === 'file' && !!ies;
   (['spAng', 'spLm'] as const).forEach(id => { ($(id) as HTMLInputElement).disabled = locked; });
 }
 
 function model(): FixtureModel | null {
   return buildModel({ phot: phot === 'file' ? 'ies' : 'gen', ies, angle: num('spAng'), lumens: num('spLm') });
+}
+
+/** The object as switched on; null when off or without a usable size. */
+function wallObject(): WallObject | null {
+  if (shape === 'none') return null;
+  const w = num('spOW'), h = shape === 'rect' ? num('spOH') : w;
+  return w > 0 && h > 0 ? { x: num('spOX'), z: num('spOZ'), w, h, round: shape === 'circle' } : null;
+}
+
+/** Result card for the light on the object. */
+function objectCard(): { b: string; s: string } | null {
+  if (!last || shape === 'none') return null;
+  const o = wallObject();
+  if (!o) return { b: '–', s: '<span class="text-bad">object size must be above 0</span>' };
+  const { W, H, S, aim, md } = last;
+  const e = spotOnObject({ wallW: W, wallH: H, pos: S, aim, Iof: md.Iof }, o);
+  if (!e) return { b: '–', s: '<span class="text-bad">object is off the wall</span>' };
+  const cut = o.x - o.w / 2 < -1e-9 || o.x + o.w / 2 > W + 1e-9 || o.z - o.h / 2 < -1e-9 || o.z + o.h / 2 > H + 1e-9;
+  return { b: `${fl(e.avg)} lx`, s: `average on the object · ${fl(e.min)}–${fl(e.max)} lx · U₀ ${f(e.u0)}${cut ? ' · part on the wall only' : ''}` };
 }
 
 /** Recalculate and redraw everything. */
@@ -104,6 +132,7 @@ function results() {
   const { r, md } = last, pw = num('spPw'), cd = md.Iof(1);
   const offWall = r.beam.w === 0 ? '<span class="text-bad">beam misses the wall</span>' : '';
   const card = (b: string, s: string, hero = false) => `<div class="res${hero ? ' hero' : ''}"><b>${b}</b><span>${s}</span></div>`;
+  const oc = objectCard();
   $('spOut').innerHTML = `<div class="results">`
     + card(`${fl(r.atAim)} lx`, `at the aim point (${f(last.aim[0])}, ${f(last.aim[1])} m) ${offWall}`, true)
     + card(`${fl(r.max)} lx`, `peak on the wall`)
@@ -114,6 +143,7 @@ function results() {
     + card(`${f(cd, 0)} cd`, `centre beam · ${f(md.ang, 0)}° beam`)
     + card(pw > 0 ? `${f(md.lm / pw, 0)} lm/W` : '–', pw > 0 ? `${f(md.lm, 0)} lm · ${f(pw, 1)} W` : `${f(md.lm, 0)} lm · no power given`)
     + card(`${f(r.incidence, 0)}°`, 'beam to wall normal')
+    + (oc ? card(oc.b, oc.s) : '')
     + `</div>`;
 }
 
@@ -156,12 +186,12 @@ function draw3d() {
   if (!w) return;
   const cs = getComputedStyle(document.documentElement), v = (n: string) => cs.getPropertyValue(n).trim();
   const h = Math.round(Math.max(300, Math.min(620, w * .66)));
-  const colors = { ink: v('--ink'), mute: v('--mute'), beam: v('--beam'), panel: v('--panel'), rule: v('--rule') };
-  const { W, H, S, aim, md } = last, size = 1e-3 * num('spSz'), three = !!vp?.active;
+  const colors = { ink: v('--ink'), mute: v('--mute'), beam: v('--beam'), panel: v('--panel'), rule: v('--rule'), accent2: v('--accent2') };
+  const { W, H, S, aim, md } = last, size = 1e-3 * num('spSz'), three = !!vp?.active, obj = wallObject();
   cam3 = drawSpot3D($('sp3d') as HTMLCanvasElement, {
-    W, H, S, aim, th: md.th, gF: md.gF, size, tex, peak: last.r.maxAt, view: view3, width: w, height: h, colors, threeMode: three,
+    W, H, S, aim, th: md.th, gF: md.gF, size, tex, peak: last.r.maxAt, obj, view: view3, width: w, height: h, colors, threeMode: three,
   });
-  if (three) vp!.present(view3, cam3.proj, w, h, T => buildSpotScene(T, { W, H, S, aim, th: md.th, gF: md.gF, size, tex, colors }));
+  if (three) vp!.present(view3, cam3.proj, w, h, T => buildSpotScene(T, { W, H, S, aim, th: md.th, gF: md.gF, size, tex, obj, colors }));
 }
 
 /** Side view: the plane through the spot, square to the wall (aim offset along the wall is projected). */
@@ -187,6 +217,8 @@ function drawSection() {
   const [b1y, b1z] = hit(alpha + md.th), [b2y, b2z] = hit(alpha - md.th);
   const fix = Math.max(.04, 1e-3 * num('spSz')), deg = alpha * 180 / Math.PI;
   const skew = Math.abs(aim[0] - S[0]) > .005;
+  const o = wallObject(), onWall = o && o.x + o.w / 2 > 0 && o.x - o.w / 2 < last.W;
+  const oz0 = onWall ? Math.max(0, o.z - o.h / 2) : 0, oz1 = onWall ? Math.min(H, o.z + o.h / 2) : 0;
   $('spSecCap').textContent = skew ? `aim is ${f(Math.abs(aim[0] - S[0]))} m to the side: shown projected` : '';
   $('spSec').innerHTML = `<svg viewBox="0 0 ${VW} ${VH}" class="block h-auto w-full select-none" role="img" aria-label="Side view of the spot and its beam">
     <polygon points="${px(S[1])},${pz(S[2])} ${px(b1y)},${pz(b1z)} ${px(0)},${pz(Math.min(b1z, b2z))} ${px(b2y)},${pz(b2z)}" fill="var(--beam)" fill-opacity=".14"/>
@@ -196,6 +228,7 @@ function drawSection() {
     <line x1="${px(0)}" y1="${pz(0)}" x2="${px(Y)}" y2="${pz(0)}" stroke="var(--ink)" stroke-width="2"/>
     <line x1="${px(0)}" y1="${pz(0)}" x2="${px(0)}" y2="${pz(H)}" stroke="var(--ink)" stroke-width="4"/>
     ${H < Z ? `<line x1="${px(0)}" y1="${pz(H)}" x2="${px(0)}" y2="${pz(Z)}" stroke="var(--rule)" stroke-dasharray="3 4" stroke-width="2"/>` : ''}
+    ${oz1 > oz0 ? `<line x1="${px(0) + 4}" y1="${pz(oz0)}" x2="${px(0) + 4}" y2="${pz(oz1)}" stroke="var(--accent2)" stroke-width="5"><title>Object: ${f(oz0)} to ${f(oz1)} m high</title></line>` : ''}
     <path d="M${px(0) - 7} ${pz(aim[1])}h14M${px(0)} ${pz(aim[1]) - 7}v14" stroke="var(--beam)" stroke-width="2"/>
     <g data-spdrag="side" style="cursor:grab"><circle cx="${px(S[1])}" cy="${pz(S[2])}" r="18" fill="transparent"/>
       <rect x="${px(S[1]) - fix * k / 2 - 3}" y="${pz(S[2]) - 6}" width="${fix * k + 6}" height="12" rx="3" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.5" transform="rotate(${-(deg + 90)} ${px(S[1])} ${pz(S[2])})"/>
@@ -212,6 +245,7 @@ function drawSection() {
 
 function draw() {
   if (!last || $('pg-spot').hidden) return;
+  syncScaleSlider('spSlider', scale, last.r.max);
   drawCanvas(); vp?.invalidate(); draw3d(); drawSection();
   $('spCap').textContent = idleCap();
 }
@@ -309,13 +343,14 @@ export function initSpot(): void {
     if (d.spa) setNum('spAng', +d.spa);
     if (d.spv) view = d.spv as Saved['view'];
     if (d.sps) scale = d.sps;
+    if (d.spo) shape = d.spo as Shape;
     if (d.spp === 'gen') phot = 'gen';
     if (d.spp === 'file' && ies) phot = 'file';
     if (d.spp === 'load') { ($('spFile') as HTMLInputElement).click(); return; }
     if (b.id === 'spSquare') { setNum('spAx', num('spX')); setNum('spAz', Math.max(0, Math.min(num('spWH'), num('spZ')))); }
     if (b.id === 'spReset') {
       NUM.forEach(id => { ($(id) as HTMLInputElement).value = defaults[id] ?? ''; });
-      view = 'look'; scale = 'auto'; phot = 'gen'; ies = null; fileErr = '';
+      view = 'look'; scale = 'auto'; shape = 'none'; phot = 'gen'; ies = null; fileErr = '';
       Object.assign(view3, spotHomeView());
       try { localStorage.removeItem(KEY); } catch { /* private mode */ }
     }
@@ -332,6 +367,7 @@ export function initSpot(): void {
     inp.value = '';
   });
   attachDrag();
+  onScaleSlide('spSlider', lux => { scale = String(lux); chips(); draw(); save(); });
   attachIsoControls($('spWrap'), $('sp3d'), view3, () => draw3d(), spotHomeView);
   vp = createThreeViewport({
     id: 'spot', button: $('spRender'), anchor: $('sp3d') as HTMLCanvasElement, redraw: () => draw(),

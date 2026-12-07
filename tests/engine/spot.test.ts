@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModel, illuminanceAt, pointIlluminance, rad, spotLuxAt, spotOnWall, type IntensityFn, type Vec3 } from '../../src/engine';
+import { buildModel, illuminanceAt, pointIlluminance, rad, spotLuxAt, spotOnObject, spotOnWall, type IntensityFn, type Vec3 } from '../../src/engine';
 
 const iso: IntensityFn = c => (c > 0 ? 1000 : 0);
 const gen = (angle: number, lumens: number) => buildModel({ phot: 'gen', ies: null, angle, lumens })!;
@@ -53,5 +53,31 @@ describe('spotOnWall', () => {
 
   it('rejects a spot on or behind the wall', () => {
     expect(spotOnWall({ ...q, pos: [2, 0, 2] })).toBeNull();
+  });
+});
+
+describe('spotOnObject', () => {
+  const md = gen(24, 600);
+  const q = { wallW: 4, wallH: 2.8, pos: [2, 2, 1.4] as Vec3, aim: [2, 1.4] as [number, number], Iof: md.Iof };
+
+  it('a tiny object at the aim point reads the aim lux, evenly', () => {
+    const r = spotOnObject(q, { x: 2, z: 1.4, w: .01, h: .01, round: false })!;
+    expect(r.avg).toBeCloseTo(spotLuxAt(q, 2, 1.4), 0);
+    expect(r.u0).toBeCloseTo(1, 3);
+  });
+
+  it('a circle leaves out the dim corners of the square around it', () => {
+    const box = { x: 2, z: 1.4, w: 1.2, h: 1.2 };
+    const sq = spotOnObject(q, { ...box, round: false })!, ci = spotOnObject(q, { ...box, round: true })!;
+    expect(ci.avg).toBeGreaterThan(sq.avg);
+    expect(ci.min).toBeGreaterThan(sq.min);
+    expect(ci.max).toBeCloseTo(sq.max, 6);
+  });
+
+  it('only the part on the wall counts; none of it there gives null', () => {
+    const half = spotOnObject(q, { x: 0, z: 1.4, w: 1, h: 1, round: false })!;
+    expect(half.avg).toBeCloseTo(spotOnObject(q, { x: .25, z: 1.4, w: .5, h: 1, round: false })!.avg, 0);
+    expect(spotOnObject(q, { x: 9, z: 1.4, w: 1, h: 1, round: false })).toBeNull();
+    expect(spotOnObject(q, { x: 2, z: 1.4, w: 0, h: 1, round: false })).toBeNull();
   });
 });

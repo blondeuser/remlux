@@ -1,7 +1,8 @@
 // 3D view of the Spot on wall page: the lit wall (lux map or rendered look), a floor strip in front
-// of it, the spot body, its beam cone and the 50% / 10% outlines on the wall. Free orthographic
+// of it, the spot body, its 50% and 10% cones and the 50% / 10% outlines on the wall. Free orthographic
 // camera with the same IsoView / controls as the room's 3D view.
 // World axes: x along the wall, y out from the wall (wall at y = 0), z up.
+import type { WallObject } from '../engine/spot';
 import type { Pt } from '../engine/types';
 import { sizeCanvas, type IsoProj, type IsoView } from './iso';
 
@@ -23,8 +24,10 @@ export interface Spot3DOptions {
   tex: HTMLCanvasElement;
   /** peak position on the wall [x, z] */
   peak: [number, number];
+  /** flat object on the wall, if one is switched on */
+  obj?: WallObject | null;
   view: IsoView;
-  colors: { ink: string; mute: string; beam: string; panel: string; rule: string };
+  colors: { ink: string; mute: string; beam: string; panel: string; rule: string; accent2: string };
   width: number;
   height: number;
   /** a three.js layer draws the scene underneath: draw only labels, handles and guide lines here */
@@ -72,6 +75,13 @@ export function coneOnWall(S: V3, aim: [number, number], ang: number, lim: numbe
     if (Math.hypot(a[0][0] - b[b.length - 1][0], a[0][1] - b[b.length - 1][1]) < 1e-6) { runs[0] = b.concat(a); runs.pop(); }
   }
   return runs;
+}
+
+/** Closed outline of a wall object as [x, z] points. */
+export function objectOutline(o: WallObject): [number, number][] {
+  const a = o.w / 2, b = o.h / 2;
+  if (!o.round) return [[o.x - a, o.z - b], [o.x + a, o.z - b], [o.x + a, o.z + b], [o.x - a, o.z + b]];
+  return Array.from({ length: 72 }, (_, i) => [o.x + a * Math.cos(i * 5 * RAD), o.z + b * Math.sin(i * 5 * RAD)]);
 }
 
 export function drawSpot3D(cv: HTMLCanvasElement, o: Spot3DOptions): Spot3DCamera {
@@ -157,16 +167,23 @@ export function drawSpot3D(cv: HTMLCanvasElement, o: Spot3DOptions): Spot3DCamer
   const lim = 6 * Math.max(W, H, 1);
   const beamRuns = coneOnWall(S, aim, o.th, lim), fieldRuns = coneOnWall(S, aim, o.gF, lim);
   const top = P(S[0], S[1], S[2]);
-  // cone: spot to the extreme screen angles of the beam outline (drawn under the outlines)
-  const ring = beamRuns.flat().filter(([x, z]) => x >= -.01 && x <= W + .01 && z >= -.01 && z <= H + .01).map(([x, z]) => P(x, 0, z));
-  if (!tm && ring.length > 2) {
-    const ang = ring.map(r => Math.atan2(r[1] - top[1], r[0] - top[0]));
-    const ref = ang[0];
-    const rel = ang.map(a => { let d = a - ref; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; });
-    const lo = ring[rel.indexOf(Math.min(...rel))], hi = ring[rel.indexOf(Math.max(...rel))];
-    poly([top, lo, hi]); g.fillStyle = C.beam; g.globalAlpha = .13; g.fill();
-    g.globalAlpha = .7; g.strokeStyle = C.beam; g.lineWidth = 1.2; line(top, lo); line(top, hi); g.globalAlpha = 1;
-  }
+  // cones to the 10% (faint) and 50% edges, filled to the whole footprint on the wall
+  const coneTo = (rs: [number, number][][], fill: number, edge: number) => {
+    const pts = rs.flat();
+    if (!pts.some(([x, z]) => x >= 0 && x <= W && z >= 0 && z <= H)) return;
+    // shortcut: a footprint running off the wall is clamped to it, clip the polygon properly if that looks wrong
+    const ring = pts.map(([x, z]) => P(Math.min(W, Math.max(0, x)), 0, Math.min(H, Math.max(0, z))));
+    poly(convexHull([top, ...ring])); g.fillStyle = C.beam; g.globalAlpha = fill; g.fill();
+    // edges: the extreme screen angles seen from the spot
+    const rel = ring.map(r => {
+      let d = Math.atan2(r[1] - top[1], r[0] - top[0]) - Math.atan2(ring[0][1] - top[1], ring[0][0] - top[0]);
+      while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d;
+    });
+    g.globalAlpha = edge; g.strokeStyle = C.beam; g.lineWidth = 1.2;
+    line(top, ring[rel.indexOf(Math.min(...rel))]); line(top, ring[rel.indexOf(Math.max(...rel))]);
+    g.globalAlpha = 1;
+  };
+  if (!tm) { coneTo(fieldRuns, .08, .35); coneTo(beamRuns, .13, .7); }
   if (!tm) { g.save(); poly(wallQ); g.clip(); }
   const runs = (rs: [number, number][][], dash: number[], w: number) => {
     g.setLineDash(dash); g.lineWidth = w;
@@ -176,7 +193,13 @@ export function drawSpot3D(cv: HTMLCanvasElement, o: Spot3DOptions): Spot3DCamer
   if (!tm) {
     g.strokeStyle = '#16161e'; g.globalAlpha = .5; runs(fieldRuns, [5, 4], 2.6); runs(beamRuns, [], 3);
     g.strokeStyle = '#fff'; g.globalAlpha = .85; runs(fieldRuns, [5, 4], 1.1); runs(beamRuns, [], 1.5);
-    g.globalAlpha = 1; g.restore();
+    g.globalAlpha = 1;
+    if (o.obj) {
+      poly(objectOutline(o.obj).map(([x, z]) => P(x, 0, z)));
+      g.strokeStyle = '#16161e'; g.lineWidth = 4.5; g.stroke();
+      g.strokeStyle = C.accent2; g.lineWidth = 2; g.stroke();
+    }
+    g.restore();
   }
 
   // axis to the aim point, peak dot, aim cross

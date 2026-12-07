@@ -108,3 +108,21 @@ export function spotLuxAt(q: Pick<SpotInput, 'pos' | 'aim' | 'Iof'>, x: number, 
   const axis = unit(sub([q.aim[0], 0, q.aim[1]], q.pos));
   return pointIlluminance(q.Iof, q.pos, axis, [x, 0, z], [0, 1, 0]);
 }
+
+/** A flat object on the wall: centre [x, z] and bounding size, m. `round` makes it an ellipse. */
+export interface WallObject { x: number; z: number; w: number; h: number; round: boolean }
+
+/** Lux over the part of the object that lies on the wall (n × n samples); null when none does. */
+export function spotOnObject(q: Pick<SpotInput, 'pos' | 'aim' | 'Iof' | 'wallW' | 'wallH'>, o: WallObject, n = 40): { avg: number; min: number; max: number; u0: number } | null {
+  if (!(o.w > 0 && o.h > 0)) return null;
+  let sum = 0, cnt = 0, min = Infinity, max = 0;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const u = (c + .5) / n - .5, v = (r + .5) / n - .5, x = o.x + u * o.w, z = o.z + v * o.h;
+    if ((o.round && u * u + v * v > .25) || x < 0 || x > q.wallW || z < 0 || z > q.wallH) continue;
+    const e = spotLuxAt(q, x, z);
+    sum += e; cnt++; min = Math.min(min, e); max = Math.max(max, e);
+  }
+  if (!cnt) return null;
+  const avg = sum / cnt;
+  return { avg, min, max, u0: avg > 0 ? min / avg : 0 };
+}

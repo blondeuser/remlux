@@ -5,7 +5,7 @@ import type { Pt } from '../engine/types';
 export interface IsoLight {
   x: number;
   y: number;
-  /** floor radius of the 50% beam, metres */
+  /** radius of the 50% beam on the work plane, metres */
   rB: number;
   /** group colour (CSS colour) */
   col: string;
@@ -30,6 +30,8 @@ export interface IsoOptions {
   L: number;
   W: number;
   H: number;
+  /** work plane height, m: the heat map, beam circles and cones sit on it (default 0, the floor) */
+  wp?: number;
   /** room outline, or null for a plain L × W rectangle */
   poly: Pt[] | null;
   /** the 2D heat map (one pixel per sample cell, covering L × W) */
@@ -76,6 +78,7 @@ export function sizeCanvas(cv: HTMLCanvasElement, w: number, h: number, dpr: num
 
 export function drawIso(cv: HTMLCanvasElement, o: IsoOptions): IsoProj {
   const { L, W, H, view } = o;
+  const z = clamp(o.wp || 0, 0, H);
   const room: Pt[] = o.poly && o.poly.length >= 3 ? o.poly : [[0, 0], [L, 0], [L, W], [0, W]];
   const cy = Math.cos(view.yaw * RAD);
   const sy = Math.sin(view.yaw * RAD);
@@ -169,14 +172,14 @@ export function drawIso(cv: HTMLCanvasElement, o: IsoOptions): IsoProj {
   const drawScene = () => {
     walls.filter(w => !w.front).forEach(drawWall);
 
-    // floor: the heat map mapped onto the floor plane
+    // the heat map mapped onto the work plane; the floor outline stays at z = 0
     const floor = room.map(([x, y]) => S(x, y, 0));
     g.save();
-    path(floor);
+    path(room.map(([x, y]) => S(x, y, z)));
     g.clip();
-    const p0 = S(0, 0, 0);
-    const pu = S(1, 0, 0);
-    const pv = S(0, 1, 0);
+    const p0 = S(0, 0, z);
+    const pu = S(1, 0, z);
+    const pv = S(0, 1, z);
     const cw = o.heat.width || 1;
     const ch = o.heat.height || 1;
     g.transform(
@@ -209,15 +212,15 @@ export function drawIso(cv: HTMLCanvasElement, o: IsoOptions): IsoProj {
     const lights = [...o.lights].sort((p, q) => depth(p.x, p.y) - depth(q.x, q.y));
     for (const l of lights) {
       const top = S(l.x, l.y, H);
-      const foot = S(l.x, l.y, 0);
+      const foot = S(l.x, l.y, z);
       const base = l.on ? 1 : 0.35;
       if (o.showBeams && l.rB > 0) {
         const ring: Pt[] = [];
         for (let i = 0; i < 48; i++) {
           const t = (i / 48) * Math.PI * 2;
-          ring.push(S(l.x + l.rB * Math.cos(t), l.y + l.rB * Math.sin(t), 0));
+          ring.push(S(l.x + l.rB * Math.cos(t), l.y + l.rB * Math.sin(t), z));
         }
-        // cone: the two tangent lines from the lamp to the floor ellipse
+        // cone: the two tangent lines from the lamp to the ellipse on the work plane
         let lo = Infinity;
         let hi = -Infinity;
         let pl = ring[0];

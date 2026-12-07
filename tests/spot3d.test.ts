@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coneOnWall, drawSpot3D } from '../src/render/spot3d';
+import { coneOnWall, drawSpot3D, objectOutline } from '../src/render/spot3d';
 
 describe('coneOnWall (beam outline drawn in the 3D view)', () => {
   it('square on: a closed circle of radius d·tan(half-angle) around the aim point', () => {
@@ -23,7 +23,7 @@ describe('drawSpot3D picking planes', () => {
     const cv = document.createElement('canvas');
     const tex = document.createElement('canvas');
     tex.width = tex.height = 4;
-    const base = { W: 4, H: 3, S: [2, 1.5, 2] as [number, number, number], aim: [2, 1.5] as [number, number], th: .2, gF: .4, size: .1, tex, peak: [2, 1.5] as [number, number], width: 600, height: 400, colors: { ink: '#000', mute: '#888', beam: '#fa0', panel: '#fff', rule: '#ccc' } };
+    const base = { W: 4, H: 3, S: [2, 1.5, 2] as [number, number, number], aim: [2, 1.5] as [number, number], th: .2, gF: .4, size: .1, tex, peak: [2, 1.5] as [number, number], width: 600, height: 400, colors: { ink: '#000', mute: '#888', beam: '#fa0', panel: '#fff', rule: '#ccc', accent2: '#a7f' } };
     for (const view of [{ yaw: -28, pitch: 16, zoom: 0, panX: 0, panY: 0 }, { yaw: 120, pitch: 50, zoom: 0, panX: 0, panY: 0 }]) {
       const cam = drawSpot3D(cv, { ...base, view });
       const [sx, sy] = cam.S(1.3, 0.7, 0);
@@ -33,5 +33,15 @@ describe('drawSpot3D picking planes', () => {
       const [x2, z2] = cam.onPlaneY(px, py, 0);
       expect(x2).toBeCloseTo(1.3, 6); expect(z2).toBeCloseTo(2.1, 6);
     }
+  });
+});
+
+describe('objectOutline (flat object on the wall)', () => {
+  it('rectangle: the four corners around the centre', () => {
+    expect(objectOutline({ x: 2, z: 1.5, w: 1, h: .5, round: false })).toEqual([[1.5, 1.25], [2.5, 1.25], [2.5, 1.75], [1.5, 1.75]]);
+  });
+
+  it('circle: every point half a diameter from the centre', () => {
+    for (const [x, z] of objectOutline({ x: 2, z: 1.5, w: .8, h: .8, round: true })) expect(Math.hypot(x - 2, z - 1.5)).toBeCloseTo(.4, 6);
   });
 });

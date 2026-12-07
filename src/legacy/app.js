@@ -9,6 +9,7 @@ import{initRoomThree,drawRoom3D,invalidateRoom3D,hideRoom3D}from'./../ui/roomThr
 import{mountLibraryPicker}from'../ui/libraryPicker.ts';
 import{initPlanImage}from'../ui/planImage.ts';
 import{initLinear}from'../ui/linear.ts';
+import{onScaleSlide,syncScaleSlider}from'../ui/scaleSlider.ts';
 import{stripSources,stripWatts,stripLumens,stripLength}from'../engine/linear.ts';
 const $=id=>document.getElementById(id);
 let lib;  // fixture library picker, mounted below once calc() exists
@@ -184,6 +185,7 @@ $('iesFile').addEventListener('change',e=>{
 ['ax','ay','aw','ah','L','W','H','wp','wz','nx','ny','ang','lm','pw','fr','rho'].forEach(i=>$(i).addEventListener('input',()=>{if((i==='nx'||i==='ny')&&mode==='custom')mode='even';dirty(true)}));
 ['brand','fixname'].forEach(i=>$(i).addEventListener('input',()=>calc()));  // labels only: update everything straight away
 ['dx','dy'].forEach(i=>$(i).addEventListener('input',()=>{mode='fixed';dirty(true)}));
+onScaleSlide('lxSlider',v=>{lxScale=v;calc()});onScaleSlide('oneSlider',v=>{oneScale=v;calc()});
 
 function calc(){
   chips();dirty(false);
@@ -269,7 +271,7 @@ function calc(){
   const cv=$('cv');cv.width=cw;cv.height=ch;const g=cv.getContext('2d'),im=g.createImageData(cw,ch);
   const bgHex=getComputedStyle(document.documentElement).getPropertyValue('--panel').trim().replace('#',''),bg=bgHex.length===6?[0,2,4].map(i=>parseInt(bgHex.slice(i,i+2),16)):[248,250,250];
   mapView='total';
-  const top=lxScale==='auto'?mx:+lxScale;
+  const top=lxScale==='auto'?mx:+lxScale;syncScaleSlider('lxSlider',lxScale,mx);
   for(let i=0;i<vals.length;i++){const c=layers.map&&INS[i]?ramp(vals[i]/top):bg;im.data[i*4]=c[0];im.data[i*4+1]=c[1];im.data[i*4+2]=c[2];im.data[i*4+3]=255}
   g.putImageData(im,0,0);invalidateRoom3D();
   $('lgMax').textContent=f(top,0)+' lx'+(lxScale!=='auto'&&mx>top*1.005?'+':'');$('lgMin').textContent='0 lx';
@@ -314,7 +316,7 @@ function calc(){
   ov.innerHTML=`<defs><clipPath id="roomclip"><path d="${pd(RP)}"/></clipPath></defs>${mask}<g clip-path="url(#roomclip)">${s}</g>${wzs}${linUI?linUI.overlay(layers.move&&!shapeEdit?Math.max(L,W)*.008:0):''}${hits}${gh}${hv}`;
   dimD={L,W,pts,sel:shapeEdit?-1:sel,map:layers.map,P:poly?RP:null};drawDims();
   {const cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue(n).trim();
-   isoD={L,W,H,poly:poly?RP:null,ink:v('--ink')||'#c0caf5',mute:v('--mute')||'#787c99',beam:v('--beam')||'#e0af68',
+   isoD={L,W,H,wp,poly:poly?RP:null,ink:v('--ink')||'#c0caf5',mute:v('--mute')||'#787c99',beam:v('--beam')||'#e0af68',
      lights:GL.flatMap((q,k)=>q?q.pts.map(([x,y],i)=>({x,y,rB:q.rB,col:multi?groups[k].col:v('--beam')||'#e0af68',on:!!groups[k].on,selected:k===act&&i===sel})):[])};
    $('stage').style.display=layers.iso?'none':'';$('dim').style.display=layers.iso?'none':'';$('iso').hidden=!layers.iso;$('planwrap').classList.toggle('nodim',layers.iso);$('isoNav').hidden=!layers.iso;
    drawIso3d()}
@@ -409,7 +411,7 @@ function drawOne(h,Iof,rB,rF,a,fr){
   let Ec=0;for(let i=0;i<=80;i++)Ec=Math.max(Ec,E(R*i/80));Ec=Ec||1;
   const EB=E(rB),EF=E(rF);
   let rings='';
-  const S=oneScale==='auto'?Ec:+oneScale;
+  const S=oneScale==='auto'?Ec:+oneScale;syncScaleSlider('oneSlider',oneScale,Ec);
   for(let i=steps;i>=1;i--){const c=ramp(E(R*(i-.5)/steps)/S);rings+=`<circle cx="150" cy="150" r="${k*R*i/steps}" fill="rgb(${c})"/>`}
   const lab='font-size="12" font-weight="600" text-anchor="middle" fill="#fff" stroke="#16161e" stroke-width="3" paint-order="stroke"';
   $('oneHeat').innerHTML=`<svg viewBox="0 0 300 300" role="img" aria-label="Top view of one downlight spread on the floor">
